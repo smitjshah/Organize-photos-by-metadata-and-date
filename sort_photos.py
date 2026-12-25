@@ -28,6 +28,8 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from photo_organizer.engine.metadata import HAS_EXIFREAD, HAS_PIL
+from photo_organizer.engine.journal import new_journal_path
+from photo_organizer.engine.validation import validate_sort_paths
 from photo_organizer.engine.sort_pipeline import process
 from photo_organizer.cli.console import ConsoleReporter, ConsoleUI, bold, cyan, dim, green, red, yellow, DIVIDER
 
@@ -70,7 +72,7 @@ def print_summary(ui: ConsoleUI, result, dry_run: bool, report_path: Path) -> No
 
     kv("Mode:", yellow("DRY RUN — no changes made") if dry_run else green("LIVE"))
     ui.pprint(f"  {'-' * 64}")
-    kv("RAF deleted:", f"{len(result.raf_deleted)}  ({len(result.raf_failed)} failed)")
+    kv("RAF handled:", f"{len(result.raf_deleted)}  ({len(result.raf_failed)} failed)")
     ui.pprint(f"  {'-' * 64}")
     kv("Fuji files moved:", len(result.fuji_moved))
     kv("  ↳ filesystem date:", len(result.fuji_fallback))
@@ -88,12 +90,14 @@ def print_summary(ui: ConsoleUI, result, dry_run: bool, report_path: Path) -> No
         ui.pprint(f"\n  {yellow('Re-run without --dry-run to apply changes.')}")
 
     ui.pprint(f"\n  Report saved → {cyan(str(report_path))}")
+    if result.journal_path:
+        ui.pprint(f"  Undo journal → {cyan(str(result.journal_path))}")
     ui.pprint("")
 
 
 def main() -> None:
     if hasattr(sys.stdout, "reconfigure"):
-        sys.stdout.reconfigure(encoding="utf-8")
+        sys.stdout.reconfigure(encoding="utf-8", errors="replace")
 
     parser = argparse.ArgumentParser(
         description="Sort unsorted photos into Fuji / Photos destinations.",
@@ -105,6 +109,9 @@ def main() -> None:
     parser.add_argument("--photos", required=True, help="Destination root for all other files (YYYY/MM/)")
     parser.add_argument("--dry-run", action="store_true", help="Preview only — no files are moved or deleted")
     parser.add_argument("--report", default=None, help="Path to save text report (default: SOURCE/sort_report.txt)")
+    parser.add_argument("--raf", choices=("hold", "delete", "recycle", "keep"), default="hold",
+                        help="What to do with .RAF files: move to a RAF_temp folder (default), delete permanently, send to Recycle Bin, or keep")
+    parser.add_argument("--no-journal", action="store_true", help="Do not write an undo journal for a live run")
     args = parser.parse_args()
 
     source = Path(args.source).expanduser().resolve()
@@ -131,6 +138,12 @@ def main() -> None:
         ui.pprint(f"\n  {red('ERROR')} SOURCE is not a directory: {source}")
         sys.exit(1)
 
+    errors = [i.message for i in validate_sort_paths(source, fuji_dest, photos_dest) if i.severity == "error"]
+    if errors:
+        for message in errors:
+            ui.pprint(f"\n  {red('ERROR')} {message}")
+        sys.exit(1)
+
     source_files = [f for f in source.iterdir() if f.is_file()]
     if not source_files:
         show_empty_source(ui, source, fuji_dest, photos_dest)
@@ -152,9 +165,15 @@ def main() -> None:
         dry_run=args.dry_run,
         report_path=report_path,
         reporter=reporter,
+        raf_action=args.raf,
+        journal_path=None if (args.dry_run or args.no_journal) else new_journal_path("sort"),
     )
 
     print_summary(ui, result, args.dry_run, report_path)
+    if result.report_error:
+        ui.pprint(f"  {red('ERROR')} {result.report_error}")
+    if result.errors or result.raf_failed or result.report_error:
+        sys.exit(2)
 
 
 if __name__ == "__main__":

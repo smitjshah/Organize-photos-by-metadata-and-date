@@ -28,16 +28,19 @@ _PIL_EXTS = {".jpg", ".jpeg", ".tiff", ".tif", ".bmp", ".png"}
 
 _DT_FORMATS = ("%Y:%m:%d %H:%M:%S", "%Y-%m-%d %H:%M:%S", "%Y/%m/%d %H:%M:%S")
 
+# (?<!\d): a "date" starting in the middle of a longer number (IDs, epoch millis) is not one.
 _FILENAME_DATE_PATTERNS = (
-    r"(\d{4})[-_](\d{2})[-_](\d{2})",
-    r"(\d{4})(\d{2})(\d{2})",
+    r"(?<!\d)(\d{4})[-_](\d{2})[-_](\d{2})",
+    r"(?<!\d)(\d{4})(\d{2})(\d{2})",
 )
 
 
-def _parse_dt(s: str) -> datetime | None:
+def _parse_dt(s) -> datetime | None:
+    if not isinstance(s, str):
+        return None
     for fmt in _DT_FORMATS:
         try:
-            return datetime.strptime(s.strip(), fmt)
+            return datetime.strptime(s.strip("\x00 \t\r\n"), fmt)
         except ValueError:
             pass
     return None
@@ -65,8 +68,8 @@ def _exif_via_pil(path: Path) -> tuple[datetime | None, str | None]:
     if not HAS_PIL:
         return None, None
     try:
-        img = Image.open(path)
-        raw = img._getexif()
+        with Image.open(path) as img:  # an open handle would block the later move on Windows
+            raw = img._getexif()
         if not raw:
             return None, None
         dt = None
@@ -76,7 +79,8 @@ def _exif_via_pil(path: Path) -> tuple[datetime | None, str | None]:
                 dt = _parse_dt(val)
                 if dt:
                     break
-        make = (raw.get(271) or "").strip() or None
+        value = raw.get(271)
+        make = value.strip("\x00 ") or None if isinstance(value, str) else None
         return dt, make
     except Exception:
         return None, None
@@ -84,20 +88,30 @@ def _exif_via_pil(path: Path) -> tuple[datetime | None, str | None]:
 
 def _date_from_filename(name: str) -> datetime | None:
     for pat in _FILENAME_DATE_PATTERNS:
-        m = re.search(pat, name)
-        if m:
+        for m in re.finditer(pat, name):
             try:
                 y, mo, d = int(m.group(1)), int(m.group(2)), int(m.group(3))
-                if 1990 <= y <= 2100 and 1 <= mo <= 12 and 1 <= d <= 31:
+                if 1990 <= y <= 2100:
                     return datetime(y, mo, d)
             except ValueError:
-                pass
+                pass  # e.g. month 13: keep looking
     return None
+
+
+# What a filesystem reports when it has no real timestamp (Unix epoch, FAT epoch).
+_PLACEHOLDER_DATES = {(1969, 12, 31), (1970, 1, 1), (1980, 1, 1)}
 
 
 def _fs_date(path: Path) -> datetime:
     st = path.stat()
-    return min(datetime.fromtimestamp(st.st_ctime), datetime.fromtimestamp(st.st_mtime))
+    dates = []
+    for ts in (st.st_ctime, st.st_mtime):
+        try:
+            dates.append(datetime.fromtimestamp(ts))
+        except (OSError, OverflowError, ValueError):
+            continue  # corrupt timestamp (before 1970 / absurdly far future)
+    real = [d for d in dates if (d.year, d.month, d.day) not in _PLACEHOLDER_DATES]
+    return min(real or dates or [datetime.now()])
 
 
 def get_metadata(path: Path) -> tuple[datetime, str, str | None]:

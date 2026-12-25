@@ -6,7 +6,7 @@ import os
 from pathlib import Path
 
 from PySide6.QtWidgets import QHBoxLayout, QVBoxLayout, QWidget
-from qfluentwidgets import BodyLabel, PushButton, FluentIcon
+from qfluentwidgets import BodyLabel, FluentIcon, PushButton
 
 
 class SummaryView(QWidget):
@@ -18,6 +18,7 @@ class SummaryView(QWidget):
 
         self._actions_layout = QHBoxLayout()
         self._actions_layout.setContentsMargins(0, 0, 0, 0)
+        self._actions_layout.setSpacing(8)
         self._action_buttons: list[PushButton] = []
 
         layout = QVBoxLayout(self)
@@ -33,18 +34,19 @@ class SummaryView(QWidget):
         self._clear_actions()
 
     def _clear_actions(self) -> None:
-        for btn in self._action_buttons:
-            self._actions_layout.removeWidget(btn)
-            btn.deleteLater()
+        while self._actions_layout.count():
+            item = self._actions_layout.takeAt(0)
+            if item.widget() is not None:
+                item.widget().deleteLater()
         self._action_buttons = []
 
     def show_summary(self, lines: list[str], report_path: Path | None, open_folders: dict[str, Path] | None = None) -> None:
-        self.text_label.setText("   ".join(lines))
+        self.text_label.setText("  ·  ".join(lines))
         self._clear_actions()
 
-        if report_path is not None:
+        if report_path is not None and report_path.is_file():
             btn = PushButton(FluentIcon.DOCUMENT, "Open Report")
-            btn.clicked.connect(lambda: self._open_path(report_path))
+            btn.clicked.connect(lambda checked=False, p=report_path: self._open_path(p))
             self._actions_layout.addWidget(btn)
             self._action_buttons.append(btn)
 
@@ -53,6 +55,7 @@ class SummaryView(QWidget):
             btn.clicked.connect(lambda checked=False, p=path: self._open_path(p))
             self._actions_layout.addWidget(btn)
             self._action_buttons.append(btn)
+        self._actions_layout.addStretch(1)
 
     @staticmethod
     def _open_path(path: Path) -> None:

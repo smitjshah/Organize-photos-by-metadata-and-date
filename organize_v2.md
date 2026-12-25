@@ -21,7 +21,7 @@ This script is a thin CLI wrapper — all the actual logic lives in
 # --root is required. Always dry-run first (the default) — no files are moved or deleted
 python organize_v2.py --root E:\Photos
 
-# Live run — files are moved / RAF files are deleted
+# Live run — files are moved, RAF files go to ROOT/RAF_temp
 python organize_v2.py --root E:\Photos --run
 
 # Optional: override where the report is written (default: ROOT\organize_v2_report.txt)
@@ -50,9 +50,11 @@ Walks the entire `ROOT` tree recursively, collecting every photo/video file.
 Supported extensions: `.jpg .jpeg .png .gif .bmp .tiff .tif .heic .heif .raw
 .cr2 .nef .arw .dng .webp .mp4 .mov .avi .mkv .3gp`
 
-### Step 2 — Delete RAF files
-Every `.RAF` / `.raf` file found anywhere in the tree is **permanently
-deleted** before any sorting begins. All deleted paths are logged.
+### Step 2 — Set RAF files aside
+Every `.RAF` / `.raf` file found in the scanned tree is moved to `ROOT/RAF_temp/`
+before any sorting begins, and all are logged. Later runs never scan `RAF_temp`.
+Delete it yourself when you no longer need the RAWs. `--raf delete`,
+`--raf recycle` and `--raf keep` change this.
 
 ### Step 3 — Build destination hash index
 An MD5 hash index of every file already in the Fuji and non-Fuji destinations

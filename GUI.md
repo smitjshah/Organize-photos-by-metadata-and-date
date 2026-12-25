@@ -74,13 +74,13 @@ directly between screens using the left navigation pane at any time.
    and a scrolling log of Fuji/Photo/Duplicate/Flagged/Error events) appears
    below the buttons.
 3. When the dry run finishes, a summary appears (files moved, duplicates,
-   flagged dates, RAF deleted, errors) along with **Open Report** and
+   flagged dates, RAF handled, errors) along with **Open Report** and
    **Open Fuji/Photos Folder** buttons.
 4. **Run Live** only becomes clickable once a dry run has completed *for
    the exact folders currently selected* — see [The dry-run safety gate](#the-dry-run-safety-gate)
    below. Clicking it shows a confirmation dialog summarizing what will
-   happen (including an explicit warning that `.RAF` files are permanently
-   deleted, not sent to the Recycle Bin) before anything actually runs.
+   happen, including what will be done with `.RAF` files (by default they move
+   to a `RAF_temp` folder; you can also delete, recycle or keep them).
 5. While a run is in progress, a **Cancel** button appears. Cancelling stops
    the run cleanly after the file currently being processed — anything
    already moved stays moved, nothing is left half-written — and forces a
@@ -110,7 +110,7 @@ restarts) so you don't have to re-pick them every time.
 
 ### The dry-run safety gate
 
-Because a live run permanently deletes `.RAF` files and can move tens of
+Because a live run can move tens of
 thousands of files, **Run Live is locked until a dry run has completed for
 the exact folder selection currently on screen**:
 

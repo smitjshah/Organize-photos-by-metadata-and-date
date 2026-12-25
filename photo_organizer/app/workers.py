@@ -5,13 +5,10 @@ widgets from here, only emit Qt signals. Qt marshals signal emission across
 threads automatically (queued connection) as long as the receiver lives in a
 different thread, which is the case here (receiver = a GUI widget).
 
-High-frequency "progress"/"moved" events are throttled to a fixed rate before
-crossing into a Qt signal, since organize_pipeline can process 80k+ files and
-emitting one signal per file would flood the GUI event queue. Counters are
-still updated on every event (correctness), only the signal emission rate is
-capped (responsiveness). Non-progress "significant" events (duplicate, error,
-raf_*, flagged_date) always flush immediately since they're comparatively
-rare and the user wants to see them as they happen.
+Per-file events are throttled to a fixed rate before crossing into a Qt signal,
+since a run can process 80k+ files (or find 80k duplicates) and one signal per
+file would flood the GUI event queue. Counters and the log are updated on every
+event; only the signal emission rate is capped. Stage changes always flush.
 """
 
 from __future__ import annotations
@@ -25,8 +22,9 @@ from photo_organizer.app.models import RunCounts
 from photo_organizer.engine.organize_pipeline import process as organize_process
 from photo_organizer.engine.progress import CancelToken, PipelineCancelled, ProgressEvent, ProgressReporter
 from photo_organizer.engine.sort_pipeline import process as sort_process
+from photo_organizer.engine.undo import undo_journal
 
-_ALWAYS_FLUSH_KINDS = {"duplicate", "error", "raf_deleted", "raf_failed", "flagged_date", "dir_removed", "info"}
+_ALWAYS_FLUSH_KINDS = {"info", "hashing"}  # rare; everything else is rate limited (counts stay exact)
 _THROTTLE_SECONDS = 0.1  # ~10 signal emissions/sec cap for progress/moved
 
 
@@ -61,14 +59,14 @@ class _BaseWorker(QThread):
         self._cancel_token.cancel()
 
     def _make_reporter(self) -> _ThrottledSignalReporter:
-        return _ThrottledSignalReporter(self.counts, lambda ev: self.progressed.emit(ev, self.counts))
+        return _ThrottledSignalReporter(self.counts, lambda ev: self.progressed.emit(ev, self.counts.snapshot()))
 
     def _run_pipeline(self, fn, /, **kwargs) -> None:
         reporter = self._make_reporter()
         try:
             result = fn(reporter=reporter, cancel_token=self._cancel_token, **kwargs)
             # Always deliver a final snapshot even if the last real event was throttled.
-            self.progressed.emit(ProgressEvent(stage="Done", kind="info"), self.counts)
+            self.progressed.emit(ProgressEvent(stage="Done", kind="info"), self.counts.snapshot())
             self.finished_run.emit(result)
         except PipelineCancelled:
             self.cancelled.emit()
@@ -77,8 +75,11 @@ class _BaseWorker(QThread):
 
 
 class SortWorker(_BaseWorker):
-    def __init__(self, source: Path, fuji_dest: Path, photos_dest: Path, dry_run: bool, report_path: Path, parent=None) -> None:
+    def __init__(self, source: Path, fuji_dest: Path, photos_dest: Path, dry_run: bool, report_path: Path,
+                 raf_action: str = "hold", journal_path: Path | None = None, parent=None) -> None:
         super().__init__(parent)
+        self.raf_action = raf_action
+        self.journal_path = journal_path
         self.source = source
         self.fuji_dest = fuji_dest
         self.photos_dest = photos_dest
@@ -93,12 +94,17 @@ class SortWorker(_BaseWorker):
             photos_dest=self.photos_dest,
             dry_run=self.dry_run,
             report_path=self.report_path,
+            raf_action=self.raf_action,
+            journal_path=self.journal_path,
         )
 
 
 class OrganizeWorker(_BaseWorker):
-    def __init__(self, root: Path, fuji_root: Path, review: Path, report_path: Path, dry_run: bool, parent=None) -> None:
+    def __init__(self, root: Path, fuji_root: Path, review: Path, report_path: Path, dry_run: bool,
+                 raf_action: str = "hold", journal_path: Path | None = None, parent=None) -> None:
         super().__init__(parent)
+        self.raf_action = raf_action
+        self.journal_path = journal_path
         self.root = root
         self.fuji_root = fuji_root
         self.review = review
@@ -113,4 +119,15 @@ class OrganizeWorker(_BaseWorker):
             review=self.review,
             report_path=self.report_path,
             dry_run=self.dry_run,
+            raf_action=self.raf_action,
+            journal_path=self.journal_path,
         )
+
+
+class UndoWorker(_BaseWorker):
+    def __init__(self, journal_path: Path, parent=None) -> None:
+        super().__init__(parent)
+        self.journal_path = journal_path
+
+    def run(self) -> None:
+        self._run_pipeline(undo_journal, journal_path=self.journal_path, dry_run=False)

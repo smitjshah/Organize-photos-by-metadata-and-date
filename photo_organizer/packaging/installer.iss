@@ -3,15 +3,14 @@
 ; %LOCALAPPDATA%\Programs\PhotoOrganizer, adds a Start Menu shortcut and an
 ; optional Desktop shortcut, and registers a normal Windows uninstaller.
 ;
-; Prerequisite: dist\PhotoOrganizer.exe must already be built
-;   (pyinstaller photo_organizer\packaging\photo_organizer.spec --noconfirm)
-;
-; Build with:
-;   "C:\Users\<you>\AppData\Local\Programs\Inno Setup 6\ISCC.exe" photo_organizer\packaging\installer.iss
-; Output: photo_organizer\packaging\dist_installer\PhotoOrganizer-Setup.exe
+; Build with packaging\build.ps1, which makes the onedir app first and then runs ISCC.
+; Output: dist\release\PhotoOrganizer-Setup-<version>.exe
 
 #define MyAppName "Photo Organizer"
-#define MyAppVersion "1.0.0"
+; build.ps1 passes the real version with /DMyAppVersion=x.y.z
+#ifndef MyAppVersion
+  #define MyAppVersion "1.1.0"
+#endif
 #define MyAppPublisher "Photo Organizer"
 #define MyAppExeName "PhotoOrganizer.exe"
 #define RepoRoot ".."  ; relative to this .iss file's directory (photo_organizer\packaging)
@@ -26,8 +25,12 @@ DefaultGroupName={#MyAppName}
 PrivilegesRequired=lowest
 PrivilegesRequiredOverridesAllowed=dialog
 DisableProgramGroupPage=yes
-OutputDir=dist_installer
-OutputBaseFilename=PhotoOrganizer-Setup
+OutputDir={#RepoRoot}\..\dist\release
+OutputBaseFilename=PhotoOrganizer-Setup-{#MyAppVersion}
+; Qt 6 needs Windows 10 1809 or newer.
+MinVersion=10.0.17763
+; The app holds this mutex, so Setup/Uninstall ask to close it instead of replacing files mid-run.
+AppMutex=PhotoOrganizerAppMutex
 SetupIconFile={#RepoRoot}\app\resources\icon.ico
 UninstallDisplayIcon={app}\{#MyAppExeName}
 Compression=lzma2
@@ -43,7 +46,12 @@ Name: "english"; MessagesFile: "compiler:Default.isl"
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"; Flags: unchecked
 
 [Files]
-Source: "{#RepoRoot}\..\dist\{#MyAppExeName}"; DestDir: "{app}"; Flags: ignoreversion
+Source: "{#RepoRoot}\..\dist\app\PhotoOrganizer\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
+Source: "THIRD_PARTY_NOTICES.txt"; DestDir: "{app}"; Flags: ignoreversion
+
+[InstallDelete]
+; upgrades: drop libraries left over from the previous version
+Type: filesandordirs; Name: "{app}\_internal"
 
 [Icons]
 Name: "{group}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"

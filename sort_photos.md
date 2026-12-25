@@ -43,12 +43,13 @@ Reads every file in `SOURCE/` (top level only). Reports counts by extension.
 Sub-folders inside source are ignored except for the `/review/` folder it
 creates itself.
 
-### Step 2 — Delete RAF files
-Any file with extension `.RAF` or `.raf` (case-insensitive) is **permanently
-deleted** before anything else is processed. This keeps Fujifilm RAW files out
-of the destination — only the processed JPEGs travel forward.
+### Step 2 — Set RAF files aside
+Any file with extension `.RAF` or `.raf` (case-insensitive) is moved to
+`SOURCE/RAF_temp/` before anything else is processed, so only the processed
+JPEGs travel forward. Delete that folder yourself when you no longer need the RAWs.
+`--raf delete`, `--raf recycle` and `--raf keep` change this.
 
-All deleted paths are listed in the final report.
+All handled files are listed in the final report.
 
 ### Step 3 — Index destinations (size-based, fast)
 Builds a `{file_size: [paths]}` index for both destination trees using only
@@ -284,8 +285,8 @@ path) after every run. It contains:
 
 ## Notes
 
-- **RAF files are permanently deleted** — not moved to trash. Confirm you
-  have processed your RAWs in Lightroom / Capture One before running.
+- **RAF files are moved to `SOURCE/RAF_temp/`** by default and stay there until
+  you delete them. Only `--raf delete` removes them permanently.
 - **Nothing in the destinations is ever touched.** The script only reads
   them to build the duplicate index.
 - The `/review/` folder is created inside `SOURCE/`, not in the

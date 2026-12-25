@@ -23,6 +23,8 @@ EventKind = Literal[
     "dir_removed",           # an empty directory was removed (organize flow)
     "error",                  # a file could not be processed
     "info",                    # free-text status line, no numeric progress
+    "scan",                     # live counter while scanning/indexing (total unknown)
+    "hashing",                   # a large file is being hashed (slow step; shows we're alive)
 ]
 
 
@@ -67,3 +69,8 @@ class CancelToken:
     def raise_if_cancelled(self) -> None:
         if self._cancelled:
             raise PipelineCancelled()
+
+
+def scan_event(stage: str, count: int, where: str = "") -> ProgressEvent:
+    """Indeterminate counter tick ("12,430 files found so far") for scan/index phases."""
+    return ProgressEvent(stage=stage, kind="scan", current=count, item=where or None)

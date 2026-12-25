@@ -68,7 +68,7 @@ def test_live_run_routes_renames_dedupes_and_deletes_raf(tmp_path: Path):
     assert len(matches) == 1
     assert not list(photos_dest.rglob("*_2023-05-20_prefixed.jpg"))
 
-    # RAF permanently deleted.
+    # RAF moved out of the way (default), not left among the photos.
     assert not (source / "DSCF9999.RAF").exists()
     assert len(result.raf_deleted) == 1
 
@@ -76,12 +76,10 @@ def test_live_run_routes_renames_dedupes_and_deletes_raf(tmp_path: Path):
     assert (source / "review" / "dup_new.jpg").exists()
     assert len(result.duplicates) == 1
 
-    # Source root ends up clear (only review/ left).
+    # Source root ends up clear: only the duplicates and held-RAF folders remain.
     assert result.source_leftovers == []
-    remaining_top_level = [
-        p for p in source.iterdir() if p.is_file() or p.name != "review"
-    ]
-    assert all(p.name == "review" for p in remaining_top_level if p.is_dir()) or not remaining_top_level
+    assert {p.name for p in source.iterdir() if p.is_dir()} == {"review", "RAF_temp"}
+    assert [p.name for p in source.iterdir() if p.is_file()] == []
 
     assert report_path.exists()
     assert "SORT PHOTOS REPORT" in report_path.read_text(encoding="utf-8")

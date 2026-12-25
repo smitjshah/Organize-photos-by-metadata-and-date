@@ -50,6 +50,7 @@ class ConsoleUI:
     def __init__(self) -> None:
         self._pb_active = False
         self._pb_last_pct = -1.0
+        self._scan_last = 0
 
     def progress_bar(self, current: int, total: int, stage: str = "", item: str = "") -> None:
         if total <= 0:
@@ -84,6 +85,18 @@ class ConsoleUI:
                 print(f"  {stage:<28}  100.0%  ({total}/{total})")
                 sys.stdout.flush()
                 self._pb_last_pct = -1.0
+
+    def scan_tick(self, count: int, where: str = "") -> None:
+        """Live "N files found" line for scan/index phases (total unknown)."""
+        where_tr = ("…" + where[-50:]) if len(where) > 51 else where
+        if IS_TTY:
+            sys.stdout.write(f"\r  {count:>9,} files found  {dim(where_tr)}".ljust(110) + "\r")
+            sys.stdout.flush()
+            self._pb_active = True
+        elif count and count // 5000 > self._scan_last // 5000:
+            print(f"  {count:,} files found…")
+            sys.stdout.flush()
+        self._scan_last = count
 
     def pb_clear(self) -> None:
         if self._pb_active and IS_TTY:
@@ -124,6 +137,15 @@ class ConsoleReporter(ProgressReporter):
 
         if event.kind == "info":
             self._maybe_print_step(event.stage)
+            return
+
+        if event.kind == "scan":
+            self._maybe_print_step(event.stage)
+            ui.scan_tick(event.current, event.item or "")
+            return
+
+        if event.kind == "hashing":
+            ui.pprint(f"  {dim('hashing large file…')}  {event.item}")
             return
 
         if event.kind == "moved":

@@ -7,8 +7,32 @@ from datetime import datetime
 from pathlib import Path
 
 
+def write_report(path: Path, text: str) -> str:
+    """Save a report. Returns "" or an error message: a report that can't be written
+    must not turn a run whose files were already moved into a "failed" run."""
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text, encoding="utf-8", errors="replace")
+    except OSError as e:
+        return f"Report could not be saved: {e}"
+    return ""
+
+
 def _section(title: str) -> list[str]:
     return ["", "=" * 64, f"  {title}", "=" * 64]
+
+
+@dataclass(frozen=True)
+class PlanItem:
+    """One row of the (dry-)run preview table shown in the GUI."""
+
+    category: str          # "fuji" | "photos" | "other" | "duplicate" | "raf" | "error"
+    name: str
+    src: str
+    dest: str
+    date_source: str = ""  # EXIF / EXIF(PIL) / filename / filesystem
+    note: str = ""
+    attention: bool = False  # filesystem-date fallback, implausible date, or error
 
 
 @dataclass
@@ -29,6 +53,10 @@ class SortRunResult:
     errors: list[tuple[str, str]] = field(default_factory=list)
     source_leftovers: list[str] = field(default_factory=list)
     flagged_dates: list[tuple[str, str, str]] = field(default_factory=list)  # name, dest, parsed date
+    plan: list[PlanItem] = field(default_factory=list)
+    journal_path: Path | None = None
+    raf_action: str = "hold"
+    report_error: str = ""
 
     @property
     def total_moved(self) -> int:
@@ -44,8 +72,8 @@ def build_sort_report(r: SortRunResult) -> str:
         f"Photos dst: {r.photos_dest}",
     ]
 
-    lines += _section("RAF DELETION")
-    lines += [f"  Deleted : {len(r.raf_deleted)}", f"  Failed  : {len(r.raf_failed)}"]
+    lines += _section("RAF HANDLING  (" + {"hold": "moved to RAF_temp", "delete": "permanently deleted", "recycle": "sent to Recycle Bin", "keep": "kept in place"}.get(r.raf_action, r.raf_action) + ")")
+    lines += [f"  Processed : {len(r.raf_deleted)}", f"  Failed  : {len(r.raf_failed)}"]
     for p in r.raf_deleted:
         lines.append(f"    [DEL] {p}")
     for p, reason in r.raf_failed:
@@ -105,6 +133,10 @@ def build_sort_report(r: SortRunResult) -> str:
     for name, reason in r.errors:
         lines.append(f"    {name}: {reason}")
 
+    if r.journal_path:
+        lines += _section("UNDO JOURNAL")
+        lines.append(f"  {r.journal_path}")
+
     return "\n".join(lines)
 
 
@@ -124,6 +156,10 @@ class OrganizeRunResult:
     errors: list[tuple[str, str]] = field(default_factory=list)
     dir_errors: list[tuple[str, str]] = field(default_factory=list)
     flagged_dates: list[tuple[str, str, str]] = field(default_factory=list)
+    plan: list[PlanItem] = field(default_factory=list)
+    journal_path: Path | None = None
+    raf_action: str = "hold"
+    report_error: str = ""
 
     @property
     def total_moved(self) -> int:
@@ -138,8 +174,8 @@ def build_organize_report(r: OrganizeRunResult) -> str:
         f"Root: {r.root}",
     ]
 
-    lines += _section("RAF DELETION")
-    lines += [f"  Deleted : {len(r.raf_deleted)}", f"  Failed  : {len(r.raf_failed)}", ""]
+    lines += _section("RAF HANDLING  (" + {"hold": "moved to RAF_temp", "delete": "permanently deleted", "recycle": "sent to Recycle Bin", "keep": "kept in place"}.get(r.raf_action, r.raf_action) + ")")
+    lines += [f"  Processed : {len(r.raf_deleted)}", f"  Failed  : {len(r.raf_failed)}", ""]
     lines += [f"  [DEL] {p}" for p in r.raf_deleted]
     lines += [f"  [ERR] {p}: {reason}" for p, reason in r.raf_failed]
 
@@ -188,5 +224,9 @@ def build_organize_report(r: OrganizeRunResult) -> str:
     lines += [f"  Count: {len(r.errors) + len(r.raf_failed) + len(r.dir_errors)}", ""]
     lines += [f"  [FILE] {f}: {reason}" for f, reason in r.errors]
     lines += [f"  [DIR]  {d}: {reason}" for d, reason in r.dir_errors]
+
+    if r.journal_path:
+        lines += _section("UNDO JOURNAL")
+        lines.append(f"  {r.journal_path}")
 
     return "\n".join(lines)

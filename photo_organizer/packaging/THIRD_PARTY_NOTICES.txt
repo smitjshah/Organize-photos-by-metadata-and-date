@@ -1,0 +1,14 @@
+Photo Organizer includes these third-party components:
+
+  Qt for Python (PySide6)      LGPL-3.0     https://www.qt.io/qt-for-python
+  PySide6-Fluent-Widgets       GPL-3.0      https://github.com/zhiyiYo/PyQt-Fluent-Widgets
+                                            (free for non-commercial use; commercial use
+                                             needs a licence from its author)
+  ExifRead                     BSD-3-Clause https://github.com/ianare/exif-py
+  Pillow                       MIT-CMU      https://python-pillow.org
+  NumPy, SciPy                 BSD-3-Clause https://numpy.org  https://scipy.org
+  Python                       PSF          https://www.python.org
+  PyInstaller bootloader       GPL-2.0 with exception  https://pyinstaller.org
+
+Because PySide6-Fluent-Widgets is GPL-3.0, anyone who receives this program is
+entitled to its source code. Ask the person who shared it with you.

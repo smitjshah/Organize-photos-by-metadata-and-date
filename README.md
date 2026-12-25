@@ -12,6 +12,15 @@ Two ways to use it:
 - **Command-line scripts** — `sort_photos.py` and `organize_v2.py`, unchanged
   in behavior from before. See below and their linked reference docs.
 
+**New in the desktop app:** live scan/index progress (counts, current folder,
+elapsed time, ETA), a filterable dry-run **Preview** table, folder validation,
+drag-and-drop folders, a **History** screen with one-click **Undo** (every live
+run is journaled to `%LOCALAPPDATA%\\PhotoOrganizer\\journals`), a per-run choice
+to move RAF files to a `RAF_temp` folder (the default), delete them, send
+them to the Recycle Bin, or keep them, and
+light/dark theme + accent colour in Settings. The CLI scripts gained
+`--raf {hold,delete,recycle,keep}` and `--no-journal`.
+
 Both share the exact same underlying logic
 (`photo_organizer/engine/`) — the GUI isn't a reimplementation, it's a
 different front end on the same code.
@@ -39,6 +48,7 @@ photo-root/
     01/ 02/ … 12/
       YYYY-MM-DD_IMG_4021.jpg
   review/                     ← exact duplicates (nothing deleted)
+  RAF_temp/                   ← RAW files set aside; delete when you are sure
   Source_Unsorted_Photos/     ← drop new files here, run sort_photos.py
 ```
 
@@ -133,3 +143,25 @@ organize_v2.py    # CLI — thin wrapper over photo_organizer.engine
 - [`GUI.md`](GUI.md) — desktop app: how to run it, use it, and build the `.exe`
 - [`sort_photos.md`](sort_photos.md) — full CLI reference for `sort_photos.py`
 - [`organize_v2.md`](organize_v2.md) — full CLI reference for `organize_v2.py`
+
+---
+
+## Sharing the app
+
+```powershell
+powershell -ExecutionPolicy Bypass -File photo_organizer\packaging\build.ps1
+```
+
+Needs [Inno Setup 6](https://jrsoftware.org/isdl.php) on the build PC. Files appear in `dist\release\`:
+
+- `PhotoOrganizer-Setup-<version>.exe`: installer (recommended to share). No admin rights needed.
+- `PhotoOrganizer-Portable-<version>.exe`: single file, no install, slower to start.
+- `SHA256SUMS.txt`: checksums.
+
+Runs on 64-bit Windows 10 (1809+) and 11. Nothing else to install.
+
+The files are not code-signed, so Windows SmartScreen shows "Windows protected your PC";
+the recipient clicks **More info → Run anyway**. A code-signing certificate removes that.
+
+The app uses PySide6-Fluent-Widgets (GPL-3.0; commercial use needs a licence), so share the
+source code with anyone you give the app to. See `photo_organizer/packaging/THIRD_PARTY_NOTICES.txt`.
